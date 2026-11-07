@@ -16,8 +16,8 @@ class Settings(BaseSettings):
     quota_window_request_limit: int = 120
     quota_window_token_limit: int = 60000
     quota_emergency_reserve_percent: int = 15
-    max_input_chars: int = 5000
-    max_output_tokens: int = 180
+    max_input_chars: int = 1800
+    max_output_tokens: int = 120
     max_concurrent_ai_requests: int = 2
     provider_error_cooldown: int = 60
     provider_rate_limit_cooldown: int = 300
