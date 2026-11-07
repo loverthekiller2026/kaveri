@@ -101,7 +101,7 @@ async def main():
         settings.quota_window_token_limit,
         settings.quota_emergency_reserve_percent,
     )
-    ai = ProviderRouter(settings, quota)
+    ai = ProviderRouter(settings, quota, cache=redis)
     dp["db"] = db
     dp["memory"] = memory
     dp["quota"] = quota
