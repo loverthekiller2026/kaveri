@@ -1,7 +1,10 @@
-"""Provider router with Groq, Gemini and OpenRouter fallback."""
+"""Provider router with safe diagnostics and Groq/Gemini/OpenRouter fallback."""
 from __future__ import annotations
 
+import logging
 import httpx
+
+log = logging.getLogger("kaveri.ai")
 
 
 class ProviderRouter:
@@ -12,7 +15,7 @@ class ProviderRouter:
             timeout=httpx.Timeout(25.0, connect=7.0)
         )
 
-    def configured(self) -> list[tuple[str, str, str, dict, str]]:
+    def configured(self) -> list[tuple[str, str, str, dict]]:
         providers = []
         if self.settings.groq_api_key:
             providers.append((
@@ -20,7 +23,6 @@ class ProviderRouter:
                 "https://api.groq.com/openai/v1/chat/completions",
                 self.settings.groq_api_key,
                 {"model": "llama-3.3-70b-versatile"},
-                "bearer",
             ))
         if self.settings.gemini_api_key:
             providers.append((
@@ -28,7 +30,6 @@ class ProviderRouter:
                 "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
                 self.settings.gemini_api_key,
                 {"model": "gemini-2.5-flash"},
-                "bearer",
             ))
         if self.settings.openrouter_api_key:
             providers.append((
@@ -36,13 +37,13 @@ class ProviderRouter:
                 "https://openrouter.ai/api/v1/chat/completions",
                 self.settings.openrouter_api_key,
                 {"model": "openrouter/auto"},
-                "bearer",
             ))
         return providers
 
     async def chat(self, messages: list[dict], max_tokens: int = 180) -> str | None:
         providers = self.configured()
         if not providers:
+            log.error("No AI provider API keys configured.")
             return None
 
         estimate = min(
@@ -50,11 +51,15 @@ class ProviderRouter:
             sum(len(str(m.get("content", ""))) for m in messages) // 3 + max_tokens,
         )
         if not await self.guardian.reserve(estimate):
+            log.warning("AI request blocked by internal quota. estimated_tokens=%s", estimate)
             return None
 
-        for name, url, key, defaults, auth_mode in providers:
+        attempted = 0
+        for name, url, key, defaults in providers:
             if not await self.guardian.provider_available(name):
+                log.info("Skipping provider=%s because it is in cooldown.", name)
                 continue
+            attempted += 1
             payload = {
                 **defaults,
                 "messages": messages,
@@ -71,17 +76,28 @@ class ProviderRouter:
                     },
                 )
                 if response.status_code == 429:
+                    log.warning("Provider=%s returned HTTP 429 (rate/quota limit).", name)
                     await self.guardian.set_provider_cooldown(
                         name, self.settings.provider_rate_limit_cooldown,
                         "provider_rate_limit",
                     )
                     continue
                 if response.status_code in (401, 403):
+                    log.error("Provider=%s rejected credentials/permission: HTTP %s.", name, response.status_code)
                     await self.guardian.set_provider_cooldown(
                         name, 3600, "invalid_or_forbidden_key"
                     )
                     continue
-                response.raise_for_status()
+                if response.is_error:
+                    # Provider error bodies can contain account/model diagnostics; never log request headers or keys.
+                    detail = " ".join(response.text.split())[:500]
+                    log.error("Provider=%s returned HTTP %s: %s", name, response.status_code, detail)
+                    await self.guardian.set_provider_cooldown(
+                        name, self.settings.provider_error_cooldown,
+                        f"http_{response.status_code}",
+                    )
+                    continue
+
                 data = response.json()
                 answer = data["choices"][0]["message"]["content"]
                 if isinstance(answer, list):
@@ -90,12 +106,33 @@ class ProviderRouter:
                         if isinstance(part, dict)
                     )
                 if isinstance(answer, str) and answer.strip():
+                    log.info("AI response received from provider=%s.", name)
                     return answer.strip()
-            except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
+                log.warning("Provider=%s returned an empty/non-text response.", name)
                 await self.guardian.set_provider_cooldown(
                     name, self.settings.provider_error_cooldown,
-                    "temporary_provider_error",
+                    "empty_response",
                 )
+            except httpx.TimeoutException:
+                log.warning("Provider=%s timed out.", name)
+                await self.guardian.set_provider_cooldown(
+                    name, self.settings.provider_error_cooldown, "timeout"
+                )
+            except httpx.HTTPError as exc:
+                log.warning("Provider=%s network error: %s", name, type(exc).__name__)
+                await self.guardian.set_provider_cooldown(
+                    name, self.settings.provider_error_cooldown, "network_error"
+                )
+            except (KeyError, IndexError, TypeError, ValueError):
+                log.exception("Provider=%s returned an invalid response payload.", name)
+                await self.guardian.set_provider_cooldown(
+                    name, self.settings.provider_error_cooldown, "invalid_response"
+                )
+
+        if attempted == 0:
+            log.warning("No configured AI providers available; all are cooling down.")
+        else:
+            log.error("All %s attempted AI provider(s) failed; see provider diagnostics above.", attempted)
         return None
 
     async def close(self):
