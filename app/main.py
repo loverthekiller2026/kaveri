@@ -47,14 +47,17 @@ async def connect_optional_redis() -> Redis | None:
 
 
 def build_system_prompt(group_memories: list[dict], person: dict | None) -> str:
+    # Keep repeated system context compact; the full canonical profile remains in character.py.
     profile = (
-        f"Character profile (use only when relevant): {CHARACTER}. "
-        "This is a fictional character; never claim to be a real human."
+        "Kaveri N R is a fictional Malayali character from Kaipalli, Thrissur. "
+        "She studies B.Sc. at Kerala Varma College. Her family and cousin-brother "
+        "Krishna details are in the canonical profile; use them only when relevant. "
+        "Never claim to be a real human."
     )
     memory_lines = []
-    for item in group_memories[:12]:
-        subject = str(item.get("subject", "")).strip()
-        value = str(item.get("value", "")).strip()
+    for item in group_memories[:6]:
+        subject = str(item.get("subject", "")).strip()[:80]
+        value = str(item.get("value", "")).strip()[:180]
         if subject and value:
             memory_lines.append(f"- {subject}: {value}")
     group_context = "\n".join(memory_lines) or "No saved group memories yet."
@@ -173,7 +176,7 @@ async def main():
             return
 
         try:
-            group_memories = await memory.recall("group", group_id, limit=12)
+            group_memories = await memory.recall("group", group_id, limit=6)
             person = await memory.get_person(group_id, message.from_user.id)
             messages = [
                 {"role": "system", "content": build_system_prompt(group_memories, person)}
