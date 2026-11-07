@@ -1,6 +1,8 @@
 """Provider router with safe diagnostics and Groq/Gemini/OpenRouter fallback."""
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import httpx
 
@@ -8,9 +10,10 @@ log = logging.getLogger("kaveri.ai")
 
 
 class ProviderRouter:
-    def __init__(self, settings, guardian):
+    def __init__(self, settings, guardian, cache=None):
         self.settings = settings
         self.guardian = guardian
+        self.cache = cache
         self.client = httpx.AsyncClient(
             timeout=httpx.Timeout(25.0, connect=7.0)
         )
@@ -40,16 +43,32 @@ class ProviderRouter:
             ))
         return providers
 
-    async def chat(self, messages: list[dict], max_tokens: int = 180) -> str | None:
+    async def chat(self, messages: list[dict], max_tokens: int = 100) -> str | None:
         providers = self.configured()
         if not providers:
             log.error("No AI provider API keys configured.")
             return None
 
-        estimate = min(
-            5000,
-            sum(len(str(m.get("content", ""))) for m in messages) // 3 + max_tokens,
-        )
+        # Exact-context cache: only reuse a response when prompt, group/person memory
+        # and message are identical. Redis is optional; Mongo remains authoritative.
+        cache_key = "kaveri:ai:" + hashlib.sha256(
+            json.dumps(
+                {"messages": messages, "max_tokens": max_tokens},
+                ensure_ascii=False, sort_keys=True,
+            ).encode("utf-8")
+        ).hexdigest()
+        if self.cache is not None:
+            try:
+                cached = await self.cache.get(cache_key)
+                if cached:
+                    log.info("AI response served from Redis cache.")
+                    return cached
+            except Exception as exc:
+                log.warning("AI cache read failed (%s); bypassing cache.", type(exc).__name__)
+
+        # A conservative char/4 estimate is closer to typical tokenization than char/3.
+        input_chars = sum(len(str(m.get("content", ""))) for m in messages)
+        estimate = min(5000, max(1, input_chars // 4) + max_tokens)
         if not await self.guardian.reserve(estimate):
             log.warning("AI request blocked by internal quota. estimated_tokens=%s", estimate)
             return None
@@ -106,8 +125,14 @@ class ProviderRouter:
                         if isinstance(part, dict)
                     )
                 if isinstance(answer, str) and answer.strip():
+                    answer = answer.strip()
                     log.info("AI response received from provider=%s.", name)
-                    return answer.strip()
+                    if self.cache is not None:
+                        try:
+                            await self.cache.set(cache_key, answer, ex=300)
+                        except Exception as exc:
+                            log.warning("AI cache write failed (%s).", type(exc).__name__)
+                    return answer
                 log.warning("Provider=%s returned an empty/non-text response.", name)
                 await self.guardian.set_provider_cooldown(
                     name, self.settings.provider_error_cooldown,
