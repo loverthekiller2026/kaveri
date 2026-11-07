@@ -158,7 +158,7 @@ async def main():
             return
 
         if not ai.configured():
-            await message.reply(
+            await message.answer(
                 "AI key set ചെയ്തിട്ടില്ലല്ലോ 😅 Groq, Gemini അല്ലെങ്കിൽ OpenRouter API key add ചെയ്യണം."
             )
             return
@@ -169,7 +169,7 @@ async def main():
         if not clean_text and message.reply_to_message:
             clean_text = message.reply_to_message.text or message.reply_to_message.caption or ""
         if not clean_text:
-            await message.reply("എന്താ പറയാനുള്ളത്? 😄")
+            await message.answer("എന്താ പറയാനുള്ളത്? 😄")
             return
 
         try:
@@ -193,14 +193,14 @@ async def main():
             await bot.send_chat_action(message.chat.id, ChatAction.TYPING)
             answer = await ai.chat(messages, max_tokens=settings.max_output_tokens)
             if answer:
-                await message.reply(answer[:4000])
+                await message.answer(answer[:4000])
             else:
-                await message.reply(
+                await message.answer(
                     "ഇപ്പോൾ AI provider-ൽ നിന്ന് മറുപടി കിട്ടുന്നില്ല 😕 കുറച്ച് കഴിഞ്ഞ് നോക്കാം."
                 )
         except Exception:
             log.exception("Group AI response failed")
-            await message.reply("ഒരു ചെറിയ technical issue ആയി 😅 ഒന്ന് കഴിഞ്ഞ് വീണ്ടും വിളിക്കൂ.")
+            await message.answer("ഒരു ചെറിയ technical issue ആയി 😅 ഒന്ന് കഴിഞ്ഞ് വീണ്ടും വിളിക്കൂ.")
 
     try:
         log.info("KAVERI starting; fictional character=%s", CHARACTER["name"])
