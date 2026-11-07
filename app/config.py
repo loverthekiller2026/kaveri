@@ -1,0 +1,25 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    bot_token: str
+    mongo_url: str
+    mongo_database: str = "kaveri"
+    redis_url: str | None = None
+    groq_api_key: str | None = None
+    gemini_api_key: str | None = None
+    openrouter_api_key: str | None = None
+    owner_id: int | None = None
+    group_only: bool = True
+    voice_enabled: bool = False
+    log_level: str = "INFO"
+    quota_window_request_limit: int = 120
+    quota_window_token_limit: int = 60000
+    quota_emergency_reserve_percent: int = 15
+    max_input_chars: int = 5000
+    max_output_tokens: int = 180
+    max_concurrent_ai_requests: int = 2
+    provider_error_cooldown: int = 60
+    provider_rate_limit_cooldown: int = 300
+
+settings = Settings()
