@@ -129,8 +129,8 @@ async def main():
         parts = (message.text or "").split(maxsplit=2)
         if len(parts) < 2 or parts[1].lower() not in {"add", "remove", "list"}:
             await message.reply(
-                "വിളിപ്പേര് പഠിപ്പിക്കാൻ: /kaveriname add <പേര്>\\n"
-                "നീക്കാൻ: /kaveriname remove <പേര്>\\n"
+                "വിളിപ്പേര് പഠിപ്പിക്കാൻ: /kaveriname add <പേര്>\n"
+                "നീക്കാൻ: /kaveriname remove <പേര്>\n"
                 "പേരുകൾ കാണാൻ: /kaveriname list"
             )
             return
@@ -220,12 +220,12 @@ async def main():
         ]
         mentioned = bool(
             me.username and re.search(
-                rf"(?<![\\w])@{re.escape(me.username)}(?![\\w])",
+                rf"(?<![\w])@{re.escape(me.username)}(?![\w])",
                 message_text, flags=re.IGNORECASE
             )
         )
         called_by_name = any(
-            re.search(rf"(?<![\\w]){re.escape(name)}(?![\\w])",
+            re.search(rf"(?<![\w]){re.escape(name)}(?![\w])",
                       message_text, flags=re.IGNORECASE)
             for name in call_names if name
         )
@@ -241,14 +241,14 @@ async def main():
         clean_text = message_text
         if me.username:
             clean_text = re.sub(
-                rf"(?<![\\w])@{re.escape(me.username)}(?![\\w])", "",
+                rf"(?<![\w])@{re.escape(me.username)}(?![\w])", "",
                 clean_text, flags=re.IGNORECASE
             ).strip()
         for call_name in call_names:
             clean_text = re.sub(
-                rf"(?<![\\w]){re.escape(call_name)}(?![\\w])", "",
+                rf"(?<![\w]){re.escape(call_name)}(?![\w])", "",
                 clean_text, flags=re.IGNORECASE
-            ).strip(" ,:;\\n\\t")
+            ).strip(" ,:;\n\t")
         if not clean_text and message.reply_to_message:
             clean_text = message.reply_to_message.text or message.reply_to_message.caption or ""
         if not clean_text:
