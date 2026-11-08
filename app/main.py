@@ -125,6 +125,29 @@ async def main():
 
 
 
+
+    @dp.message(Command("stickerid"))
+    async def stickerid_command(message: Message):
+        if not message.from_user:
+            return
+        try:
+            member = await bot.get_chat_member(message.chat.id, message.from_user.id)
+            if member.status not in {"administrator", "creator"}:
+                await message.reply("ഈ command ഗ്രൂപ്പ് admin-മാർക്ക് മാത്രമാണ്.")
+                return
+        except Exception:
+            await message.reply("Admin permission പരിശോധിക്കാൻ പറ്റുന്നില്ല.")
+            return
+        replied = message.reply_to_message
+        if not replied or not replied.sticker:
+            await message.reply("ഒരു sticker-ന് reply ചെയ്ത് /stickerid അയക്കൂ.")
+            return
+        await message.reply(
+            "ഈ file_id Railway Variables-ൽ STICKER_FILE_IDS ആയി ചേർക്കാം:\\n"
+            f"<code>{replied.sticker.file_id}</code>",
+            parse_mode="HTML",
+        )
+
     @dp.message(Command("remember"))
     async def remember_command(message: Message):
         if message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP) or not message.from_user:
