@@ -24,5 +24,7 @@ class Settings(BaseSettings):
     provider_error_cooldown: int = 60
     provider_rate_limit_cooldown: int = 300
     sticker_file_ids: str | None = None
+    sticker_pack_name: str | None = None
+    sticker_mode: str = "contextual"
 
 settings = Settings()
