@@ -118,7 +118,7 @@ async def main():
             return
         await message.answer(
             "ഹായ് 😄 ഞാൻ Kaveri. @Kaveri_NRbot, Kaveri, അല്ലെങ്കിൽ പഠിപ്പിച്ച വിളിപ്പേര് "
-            "പറഞ്ഞ് വിളിക്കാം; എന്റെ message-ന് reply ചെയ്താലും മതി.\\n"
+            "പറഞ്ഞ് വിളിക്കാം; എന്റെ message-ന് reply ചെയ്താലും മതി.\n"
             "Admin commands: /kaveriname add പേര് | /kaveriname list | "
             "/remember വിഷയം: വിവരം | /forget വിഷയം"
         )
