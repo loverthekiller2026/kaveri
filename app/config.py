@@ -13,10 +13,10 @@ class Settings(BaseSettings):
     group_only: bool = True
     voice_enabled: bool = False
     log_level: str = "INFO"
-    quota_window_request_limit: int = 120
-    # Raised from 60,000 so the current 50,839-token usage leaves about 2,031
-    # normal-budget tokens after preserving the 15% emergency reserve.
-    quota_window_token_limit: int = 62200
+    quota_window_request_limit: int = 180
+    # Internal guardrail for each 12-hour window. Provider-side limits remain
+    # authoritative; 15% is still held back as an emergency reserve.
+    quota_window_token_limit: int = 100000
     quota_emergency_reserve_percent: int = 15
     max_input_chars: int = 1800
     max_output_tokens: int = 120
