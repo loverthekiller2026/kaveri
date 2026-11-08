@@ -80,11 +80,10 @@ class ProviderRouter:
                 log.warning("No configured AI providers available; all are cooling down.")
                 return None
 
-            # More conservative than chars/4, especially for multilingual prompts.
-            input_text = "".join(str(m.get("content", "")) for m in messages)
-            char_estimate = (len(input_text) + 2) // 3
-            byte_estimate = (len(input_text.encode("utf-8")) + 5) // 6
-            estimate = min(8000, max(1, char_estimate, byte_estimate) + max_tokens)
+            # Keep the same conservative planning estimate used by the existing
+            # quota ledger; provider-side usage/limits are handled independently.
+            input_chars = sum(len(str(m.get("content", ""))) for m in messages)
+            estimate = min(5000, max(1, input_chars // 4) + max_tokens)
             if not await self.guardian.reserve(estimate):
                 usage = await self.guardian.usage()
                 log.warning(
