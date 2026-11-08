@@ -24,6 +24,15 @@ The 01:00/13:00 IST resets apply only to KAVERI's internal budget windows. They 
 
 See `.env.example` for configuration. Never commit secrets.
 
+## Contextual Telegram sticker pack
+
+Set `STICKER_PACK_NAME` to the short name from a public Telegram sticker-pack link:
+`https://t.me/addstickers/YourPackShortName`.
+
+KAVERI loads the pack through Telegram's Bot API at startup and uses each sticker's associated emoji to select a matching sticker for recognizable moods (happy, sad, angry, affectionate, surprised or sleepy). It avoids repeating the last three stickers where alternatives exist and skips stickers for neutral messages. Set `STICKER_MODE=contextual`. The older `STICKER_FILE_IDS` setting remains available as a fallback when no pack could be loaded.
+
+The sticker pack must be accessible through Telegram's Bot API. Sticker pack loading is independent of MongoDB memories and quota-window records; it does not reset or modify either.
+
 ## Initial status
 This repository starts with the deployment foundation and core architecture. Provider integrations, complete admin commands, richer voice/sticker features and production test coverage are staged for implementation; do not assume a feature is complete just because it is listed in the roadmap.
 
