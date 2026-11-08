@@ -35,7 +35,7 @@ MOOD_WORDS = {
     "sad": ("sad", "sorry", "miss you", "സങ്കടം", "വിഷമം", "കരച്ചിൽ", "ദുഃഖം", "ആശ്വാസം"),
     "angry": ("angry", "annoyed", "irritated", "ദേഷ്യം", "കോപം", "ശല്യം", "പോടാ"),
     "affection": ("love", "dear", "miss u", "സ്നേഹം", "ഇഷ്ടം", "ചക്കര", "പൊന്നേ", "ഉമ്മ"),
-    "surprised": ("wow", "really", "shocked", "surprise", "അതിശയം", "അയ്യോ", "എന്താ", "വിശ്വസിക്കാനാവുന്നില്ല"),
+    "surprised": ("wow", "really", "shocked", "surprise", "അതിശയം", "അയ്യോ", "വിശ്വസിക്കാനാവുന്നില്ല"),
     "sleepy": ("good night", "sleep", "tired", "ഉറക്കം", "ഗുഡ്‌നൈറ്റ്", "കിടക്കട്ടെ"),
 }
 
@@ -403,10 +403,13 @@ async def main():
             answer = await ai.chat(messages, max_tokens=settings.max_output_tokens)
             if answer:
                 await message.reply(answer[:4000])
-                sticker_text = f"{clean_text}\\n{answer}"
                 sticker_id = None
                 if pack_stickers and settings.sticker_mode.casefold() == "contextual":
-                    sticker_id = choose_pack_sticker(sticker_text, pack_stickers, recent_sticker_ids)
+                    # The bot's own reply determines the sticker mood first;
+                    # the incoming message is only a secondary signal.
+                    sticker_id = choose_pack_sticker(answer, pack_stickers, recent_sticker_ids)
+                    if not sticker_id:
+                        sticker_id = choose_pack_sticker(clean_text, pack_stickers, recent_sticker_ids)
                 if not sticker_id:
                     sticker_ids = [
                         item.strip() for item in (settings.sticker_file_ids or "").split(",")
