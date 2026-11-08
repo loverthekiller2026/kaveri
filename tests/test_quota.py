@@ -31,8 +31,8 @@ def test_window_at_one_am_starts_new_window():
 
 
 def test_emergency_reserve_is_excluded_from_usable_budget():
-    assert usable_limits(120, 62200, 15) == (102, 52870)
+    assert usable_limits(180, 100000, 15) == (153, 85000)
 
 
 def test_reserve_is_clamped():
-    assert usable_limits(120, 62200, 99) == (60, 31100)
+    assert usable_limits(180, 100000, 99) == (90, 50000)
