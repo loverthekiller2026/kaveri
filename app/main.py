@@ -143,7 +143,7 @@ async def main():
             await message.reply("ഒരു sticker-ന് reply ചെയ്ത് /stickerid അയക്കൂ.")
             return
         await message.reply(
-            "ഈ file_id Railway Variables-ൽ STICKER_FILE_IDS ആയി ചേർക്കാം:\\n"
+            "ഈ file_id Railway Variables-ൽ STICKER_FILE_IDS ആയി ചേർക്കാം:\n"
             f"<code>{replied.sticker.file_id}</code>",
             parse_mode="HTML",
         )
