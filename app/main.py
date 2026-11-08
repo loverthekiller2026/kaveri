@@ -21,6 +21,52 @@ logging.basicConfig(level=getattr(logging, settings.log_level.upper(), logging.I
 log = logging.getLogger("kaveri")
 
 
+MOOD_EMOJIS = {
+    "happy": {"😄", "😂", "😁", "🤣", "😊", "😆", "🙂"},
+    "sad": {"😢", "🥺", "😭", "😔", "☹️"},
+    "angry": {"😡", "😤", "🤬", "🙄"},
+    "affection": {"❤️", "🩷", "💕", "😍", "😘", "🥰", "💗"},
+    "surprised": {"😳", "😮", "😱", "🤯", "😲"},
+    "sleepy": {"😴", "🥱", "💤"},
+}
+
+MOOD_WORDS = {
+    "happy": ("haha", "lol", "funny", "joke", "സന്തോഷം", "ചിരി", "തമാശ", "കിടിലം", "അടിപൊളി"),
+    "sad": ("sad", "sorry", "miss you", "സങ്കടം", "വിഷമം", "കരച്ചിൽ", "ദുഃഖം", "ആശ്വാസം"),
+    "angry": ("angry", "annoyed", "irritated", "ദേഷ്യം", "കോപം", "ശല്യം", "പോടാ"),
+    "affection": ("love", "dear", "miss u", "സ്നേഹം", "ഇഷ്ടം", "ചക്കര", "പൊന്നേ", "ഉമ്മ"),
+    "surprised": ("wow", "really", "shocked", "surprise", "അതിശയം", "അയ്യോ", "എന്താ", "വിശ്വസിക്കാനാവുന്നില്ല"),
+    "sleepy": ("good night", "sleep", "tired", "ഉറക്കം", "ഗുഡ്‌നൈറ്റ്", "കിടക്കട്ടെ"),
+}
+
+
+def choose_pack_sticker(text: str, stickers: list, recent_ids: list[str]) -> str | None:
+    lowered = text.casefold()
+    mood = next(
+        (name for name, words in MOOD_WORDS.items() if any(word in lowered for word in words)),
+        None,
+    )
+    if mood is None:
+        mood = next(
+            (name for name, emojis in MOOD_EMOJIS.items() if any(e in text for e in emojis)),
+            None,
+        )
+    if mood is None:
+        return None
+    matching = [
+        item for item in stickers
+        if getattr(item, "emoji", None) in MOOD_EMOJIS[mood]
+        and getattr(item, "file_id", None) not in recent_ids
+    ]
+    if not matching:
+        matching = [
+            item for item in stickers
+            if getattr(item, "emoji", None) in MOOD_EMOJIS[mood]
+        ]
+    return random.choice(matching).file_id if matching else None
+
+
+
 async def connect_optional_redis() -> Redis | None:
     if not settings.redis_url:
         log.info("REDIS_URL not set; continuing without Redis cache.")
@@ -97,6 +143,15 @@ async def main():
     redis = await connect_optional_redis()
     bot = Bot(settings.bot_token)
     dp = Dispatcher()
+    pack_stickers = []
+    recent_sticker_ids: list[str] = []
+    if settings.sticker_pack_name:
+        try:
+            sticker_set = await bot.get_sticker_set(settings.sticker_pack_name.strip())
+            pack_stickers = list(sticker_set.stickers)
+            log.info("Loaded %d stickers from Telegram pack %s.", len(pack_stickers), settings.sticker_pack_name)
+        except Exception as exc:
+            log.warning("Could not load sticker pack %s (%s).", settings.sticker_pack_name, type(exc).__name__)
     memory = MemoryStore(db)
     quota = QuotaGuardian(
         db,
@@ -348,13 +403,22 @@ async def main():
             answer = await ai.chat(messages, max_tokens=settings.max_output_tokens)
             if answer:
                 await message.reply(answer[:4000])
-                sticker_ids = [
-                    item.strip() for item in (settings.sticker_file_ids or "").split(",")
-                    if item.strip()
-                ]
-                if sticker_ids:
+                sticker_text = f"{clean_text}\\n{answer}"
+                sticker_id = None
+                if pack_stickers and settings.sticker_mode.casefold() == "contextual":
+                    sticker_id = choose_pack_sticker(sticker_text, pack_stickers, recent_sticker_ids)
+                if not sticker_id:
+                    sticker_ids = [
+                        item.strip() for item in (settings.sticker_file_ids or "").split(",")
+                        if item.strip()
+                    ]
+                    if not pack_stickers and sticker_ids:
+                        sticker_id = random.choice(sticker_ids)
+                if sticker_id:
                     try:
-                        await message.reply_sticker(random.choice(sticker_ids))
+                        await message.reply_sticker(sticker_id)
+                        recent_sticker_ids.append(sticker_id)
+                        del recent_sticker_ids[:-3]
                     except Exception as exc:
                         log.warning("Sticker send failed (%s); text reply was delivered.", type(exc).__name__)
             else:
