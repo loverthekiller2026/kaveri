@@ -128,8 +128,10 @@ async def main():
         await message.answer(
             f"KAVERI status\nRedis: {redis_status}\nAI providers: {providers}\n"
             f"Internal window: {usage['starts_at']} – {usage['ends_at']} IST\n"
-            f"Requests: {usage['requests']}/{usage['request_limit']}\n"
-            f"Estimated tokens: {usage['tokens']}/{usage['token_limit']}\n"
+            f"Requests: {usage['requests']}/{usage['request_limit']} "
+            f"(usable {usage['usable_requests']}, remaining {usage['remaining_requests']})\\n"
+            f"Estimated tokens: {usage['tokens']}/{usage['token_limit']} "
+            f"(usable {usage['usable_tokens']}, remaining {usage['remaining_tokens']})\\n"
             f"Emergency reserve: {usage['reserve_percent']}%"
         )
 
