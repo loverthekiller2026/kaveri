@@ -122,6 +122,52 @@ async def main():
         )
 
 
+
+    @dp.message(Command("remember"))
+    async def remember_command(message: Message):
+        if message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP) or not message.from_user:
+            return
+        try:
+            member = await bot.get_chat_member(message.chat.id, message.from_user.id)
+            if member.status not in {"administrator", "creator"}:
+                await message.reply("ഗ്രൂപ്പിന്റെ സ്ഥിരം memory-യിൽ വിവരങ്ങൾ ചേർക്കാൻ admin permission വേണം.")
+                return
+        except Exception:
+            await message.reply("ഇപ്പോൾ admin permission പരിശോധിക്കാൻ പറ്റുന്നില്ല.")
+            return
+        raw = (message.text or "").partition(" ")[2].strip()
+        if ":" not in raw:
+            await message.reply("ഉപയോഗം: /remember വിഷയം: വിവരം")
+            return
+        subject, value = (part.strip() for part in raw.split(":", 1))
+        if not subject or not value or len(subject) > 80 or len(value) > 500:
+            await message.reply("വിഷയവും വിവരവും നൽകണം. വിഷയം 80, വിവരം 500 അക്ഷരത്തിൽ താഴെയായിരിക്കണം.")
+            return
+        await memory.remember(
+            "group", str(message.chat.id), subject, value,
+            category="learned_fact", source_user_id=message.from_user.id
+        )
+        await message.reply(f"ശരി, ഇത് ഈ ഗ്രൂപ്പിന്റെ സ്ഥിരം memory-യിൽ സൂക്ഷിച്ചു: {subject}")
+
+    @dp.message(Command("forget"))
+    async def forget_command(message: Message):
+        if message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP) or not message.from_user:
+            return
+        try:
+            member = await bot.get_chat_member(message.chat.id, message.from_user.id)
+            if member.status not in {"administrator", "creator"}:
+                await message.reply("ഗ്രൂപ്പ് memory-യിൽ നിന്ന് വിവരങ്ങൾ നീക്കാൻ admin permission വേണം.")
+                return
+        except Exception:
+            await message.reply("ഇപ്പോൾ admin permission പരിശോധിക്കാൻ പറ്റുന്നില്ല.")
+            return
+        subject = (message.text or "").partition(" ")[2].strip()
+        if not subject:
+            await message.reply("ഉപയോഗം: /forget വിഷയം")
+            return
+        removed = await memory.forget("group", str(message.chat.id), subject)
+        await message.reply("ആ വിവരം memory-യിൽ നിന്ന് നീക്കി." if removed else "ആ വിഷയം memory-യിൽ കണ്ടെത്തിയില്ല.")
+
     @dp.message(Command("kaveriname"))
     async def kaveriname_command(message: Message):
         if message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP) or not message.from_user:
