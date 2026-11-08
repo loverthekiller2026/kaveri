@@ -57,7 +57,7 @@ def build_system_prompt(group_memories: list[dict], person: dict | None) -> str:
         "Never claim to be a real human."
     )
     memory_lines = []
-    for item in group_memories[:20]:
+    for item in group_memories[:30]:
         subject = str(item.get("subject", "")).strip()[:80]
         value = str(item.get("value", "")).strip()[:180]
         if subject and value:
@@ -117,8 +117,10 @@ async def main():
             await message.answer("ഞാൻ ഇപ്പോൾ ഗ്രൂപ്പുകളിലാണ് സംസാരിക്കുന്നത് 😄")
             return
         await message.answer(
-            "ഹായ് 😄 ഞാൻ Kaveri. ഗ്രൂപ്പിൽ എന്നെ tag ചെയ്യുകയോ "
-            "എന്റെ message-ന് reply ചെയ്യുകയോ ചെയ്യൂ."
+            "ഹായ് 😄 ഞാൻ Kaveri. @Kaveri_NRbot, Kaveri, അല്ലെങ്കിൽ പഠിപ്പിച്ച വിളിപ്പേര് "
+            "പറഞ്ഞ് വിളിക്കാം; എന്റെ message-ന് reply ചെയ്താലും മതി.\\n"
+            "Admin commands: /kaveriname add പേര് | /kaveriname list | "
+            "/remember വിഷയം: വിവരം | /forget വിഷയം"
         )
 
 
