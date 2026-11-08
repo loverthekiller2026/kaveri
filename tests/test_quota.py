@@ -8,20 +8,26 @@ IST = ZoneInfo("Asia/Kolkata")
 
 def test_window_before_noon():
     _, start, end = current_window(datetime(2026, 11, 7, 12, 59, tzinfo=IST))
-    assert start.hour == 1 and end.hour == 13
-    assert end - start == timedelta(hours=12)
+    assert start == datetime(2026, 11, 7, 1, 0, tzinfo=IST)
+    assert end == datetime(2026, 11, 7, 13, 0, tzinfo=IST)
 
 
 def test_window_at_one_pm():
     _, start, end = current_window(datetime(2026, 11, 7, 13, 0, tzinfo=IST))
-    assert start.hour == 13 and end.hour == 1
-    assert end.date() > start.date() or end.hour == 1
-
-
-def test_window_before_one_am_uses_previous_day():
-    _, start, end = current_window(datetime(2026, 11, 8, 0, 59, tzinfo=IST))
-    assert start == datetime(2026, 11, 7, 13, 0, tzinfo=IST) - timedelta(hours=12)
+    assert start == datetime(2026, 11, 7, 13, 0, tzinfo=IST)
     assert end == datetime(2026, 11, 8, 1, 0, tzinfo=IST)
+
+
+def test_window_before_one_am_uses_previous_day_window():
+    _, start, end = current_window(datetime(2026, 11, 8, 0, 59, tzinfo=IST))
+    assert start == datetime(2026, 11, 7, 13, 0, tzinfo=IST)
+    assert end == datetime(2026, 11, 8, 1, 0, tzinfo=IST)
+
+
+def test_window_at_one_am_starts_new_window():
+    _, start, end = current_window(datetime(2026, 11, 8, 1, 0, tzinfo=IST))
+    assert start == datetime(2026, 11, 8, 1, 0, tzinfo=IST)
+    assert end == datetime(2026, 11, 8, 13, 0, tzinfo=IST)
 
 
 def test_emergency_reserve_is_excluded_from_usable_budget():
