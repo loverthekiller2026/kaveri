@@ -9,10 +9,13 @@ IST = ZoneInfo("Asia/Kolkata")
 
 def current_window(now: datetime | None = None) -> tuple[str, datetime, datetime]:
     now = (now or datetime.now(IST)).astimezone(IST)
-    boundary_hour = 13 if now.hour >= 13 else 1
-    start = now.replace(hour=boundary_hour, minute=0, second=0, microsecond=0)
-    if now.hour < 1:
-        start -= timedelta(days=1)
+    if now.hour >= 13:
+        start = now.replace(hour=13, minute=0, second=0, microsecond=0)
+    elif now.hour >= 1:
+        start = now.replace(hour=1, minute=0, second=0, microsecond=0)
+    else:
+        yesterday = now - timedelta(days=1)
+        start = yesterday.replace(hour=13, minute=0, second=0, microsecond=0)
     end = start + timedelta(hours=12)
     return start.strftime("%Y-%m-%dT%H:%M:%S%z"), start, end
 
@@ -38,8 +41,6 @@ class QuotaGuardian:
             self.request_limit, self.token_limit, self.reserve_percent
         )
         amount = max(1, int(estimated_tokens))
-
-        # Ensure the window document exists. Concurrent first writers may race on _id.
         try:
             await self.db.quota_windows.update_one(
                 {"_id": key},
@@ -52,9 +53,6 @@ class QuotaGuardian:
         except DuplicateKeyError:
             pass
 
-        # A single conditional MongoDB update makes check+increment atomic.
-        # This prevents simultaneous requests from reading the same old counters
-        # and either overspending the budget or being incorrectly rejected.
         result = await self.db.quota_windows.update_one(
             {
                 "_id": key,
