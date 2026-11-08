@@ -23,5 +23,6 @@ class Settings(BaseSettings):
     max_concurrent_ai_requests: int = 2
     provider_error_cooldown: int = 60
     provider_rate_limit_cooldown: int = 300
+    sticker_file_ids: str | None = None
 
 settings = Settings()
