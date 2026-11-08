@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import random
+import re
 
 from aiogram import Bot, Dispatcher
 from aiogram.enums import ChatAction, ChatType
@@ -55,7 +57,7 @@ def build_system_prompt(group_memories: list[dict], person: dict | None) -> str:
         "Never claim to be a real human."
     )
     memory_lines = []
-    for item in group_memories[:6]:
+    for item in group_memories[:20]:
         subject = str(item.get("subject", "")).strip()[:80]
         value = str(item.get("value", "")).strip()[:180]
         if subject and value:
@@ -87,6 +89,7 @@ async def main():
     await db.people.create_index(
         [("group_id", 1), ("telegram_user_id", 1)], unique=True
     )
+    await db.bot_aliases.create_index([("group_id", 1), ("alias_norm", 1)], unique=True)
     await db.quota_windows.create_index(
         "ends_at", expireAfterSeconds=60 * 60 * 24 * 14
     )
@@ -117,6 +120,57 @@ async def main():
             "ഹായ് 😄 ഞാൻ Kaveri. ഗ്രൂപ്പിൽ എന്നെ tag ചെയ്യുകയോ "
             "എന്റെ message-ന് reply ചെയ്യുകയോ ചെയ്യൂ."
         )
+
+
+    @dp.message(Command("kaveriname"))
+    async def kaveriname_command(message: Message):
+        if message.chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP) or not message.from_user:
+            return
+        parts = (message.text or "").split(maxsplit=2)
+        if len(parts) < 2 or parts[1].lower() not in {"add", "remove", "list"}:
+            await message.reply(
+                "വിളിപ്പേര് പഠിപ്പിക്കാൻ: /kaveriname add <പേര്>\\n"
+                "നീക്കാൻ: /kaveriname remove <പേര്>\\n"
+                "പേരുകൾ കാണാൻ: /kaveriname list"
+            )
+            return
+        try:
+            member = await bot.get_chat_member(message.chat.id, message.from_user.id)
+            if member.status not in {"administrator", "creator"}:
+                await message.reply("ഈ command ഗ്രൂപ്പ് admin-മാർക്ക് മാത്രമാണ് 😄")
+                return
+        except Exception:
+            log.exception("Could not verify admin for Kaveri alias command")
+            await message.reply("ഇപ്പോൾ admin permission പരിശോധിക്കാൻ പറ്റുന്നില്ല.")
+            return
+
+        action = parts[1].lower()
+        alias = parts[2].strip() if len(parts) > 2 else ""
+        if action == "list":
+            docs = await db.bot_aliases.find({"group_id": str(message.chat.id)}).to_list(length=50)
+            names = [d.get("alias", "") for d in docs if d.get("alias")]
+            await message.reply("എന്നെ വിളിക്കാവുന്ന പേരുകൾ: " + (", ".join(names) if names else "Kaveri"))
+            return
+        if not alias or len(alias) > 40:
+            await message.reply("ഒരു പേര് കൂടി നൽകണം (പരമാവധി 40 അക്ഷരങ്ങൾ).")
+            return
+        alias_norm = alias.casefold()
+        if alias_norm in {"kaveri", "kaveri_nrbot"}:
+            await message.reply("ആ പേര് default ആയി തന്നെ തിരിച്ചറിയാം 😄")
+            return
+        query = {"group_id": str(message.chat.id), "alias_norm": alias_norm}
+        if action == "add":
+            from datetime import datetime, timezone
+            await db.bot_aliases.update_one(
+                query,
+                {"$set": {"alias": alias, "updated_by": message.from_user.id},
+                 "$setOnInsert": {"created_at": datetime.now(timezone.utc)}},
+                upsert=True,
+            )
+            await message.reply(f"ശരി, ഇനി ഈ ഗ്രൂപ്പിൽ എന്നെ “{alias}” എന്ന് വിളിച്ചാലും ഞാൻ ശ്രദ്ധിക്കും 😄")
+        else:
+            result = await db.bot_aliases.delete_one(query)
+            await message.reply("ആ പേര് നീക്കി." if result.deleted_count else "ആ പേര് list-ൽ ഇല്ല.")
 
     @dp.message(Command("status"))
     async def status_command(message: Message):
@@ -156,10 +210,26 @@ async def main():
             and message.reply_to_message.from_user
             and message.reply_to_message.from_user.id == me.id
         )
+
+        aliases = await db.bot_aliases.find(
+            {"group_id": group_id}, {"alias": 1}
+        ).to_list(length=50)
+        call_names = ["kaveri"] + [
+            str(item.get("alias", "")).strip()
+            for item in aliases if item.get("alias")
+        ]
         mentioned = bool(
-            me.username and f"@{me.username.lower()}" in message_text.lower()
+            me.username and re.search(
+                rf"(?<![\\w])@{re.escape(me.username)}(?![\\w])",
+                message_text, flags=re.IGNORECASE
+            )
         )
-        if not (addressed or mentioned):
+        called_by_name = any(
+            re.search(rf"(?<![\\w]){re.escape(name)}(?![\\w])",
+                      message_text, flags=re.IGNORECASE)
+            for name in call_names if name
+        )
+        if not (addressed or mentioned or called_by_name):
             return
 
         if not ai.configured():
@@ -170,7 +240,15 @@ async def main():
 
         clean_text = message_text
         if me.username:
-            clean_text = clean_text.replace(f"@{me.username}", "").strip()
+            clean_text = re.sub(
+                rf"(?<![\\w])@{re.escape(me.username)}(?![\\w])", "",
+                clean_text, flags=re.IGNORECASE
+            ).strip()
+        for call_name in call_names:
+            clean_text = re.sub(
+                rf"(?<![\\w]){re.escape(call_name)}(?![\\w])", "",
+                clean_text, flags=re.IGNORECASE
+            ).strip(" ,:;\\n\\t")
         if not clean_text and message.reply_to_message:
             clean_text = message.reply_to_message.text or message.reply_to_message.caption or ""
         if not clean_text:
@@ -178,7 +256,7 @@ async def main():
             return
 
         try:
-            group_memories = await memory.recall("group", group_id, limit=6)
+            group_memories = await memory.recall("group", group_id, limit=50)
             person = await memory.get_person(group_id, message.from_user.id)
             messages = [
                 {"role": "system", "content": build_system_prompt(group_memories, person)}
@@ -198,7 +276,16 @@ async def main():
             await bot.send_chat_action(message.chat.id, ChatAction.TYPING)
             answer = await ai.chat(messages, max_tokens=settings.max_output_tokens)
             if answer:
-                await message.answer(answer[:4000])
+                await message.reply(answer[:4000])
+                sticker_ids = [
+                    item.strip() for item in (settings.sticker_file_ids or "").split(",")
+                    if item.strip()
+                ]
+                if sticker_ids:
+                    try:
+                        await message.reply_sticker(random.choice(sticker_ids))
+                    except Exception as exc:
+                        log.warning("Sticker send failed (%s); text reply was delivered.", type(exc).__name__)
             else:
                 await message.answer(
                     "ഇപ്പോൾ AI provider-ൽ നിന്ന് മറുപടി കിട്ടുന്നില്ല 😕 കുറച്ച് കഴിഞ്ഞ് നോക്കാം."
